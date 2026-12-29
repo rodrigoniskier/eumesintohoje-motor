@@ -120,7 +120,8 @@ def publicar(p, dr, bases):
         def f():
             r = d.r("teste_instagram" if teste else "instagram")
             if r.get("estado") in ("publicado", "teste"): return
-            ig = Instagram(ac["instagram"], alvo["perfil"], **bases.get("instagram", {}))
+            ig = Instagram(ac["instagram"], alvo["perfil"], **bases.get("instagram", {})); ja = ig.ja_no_perfil(tx["instagram"]["legenda"])      # antes de qualquer envio: outra mão pode ter posto o mesmo Reel
+            if ja and not teste: d.anotar("instagram", estado="publicado", link=ja if ja.startswith("http") else None, aviso="já estava no perfil; o motor não publicou outro"); return
             if r.get("estado") == "enviando" and r.get("recipiente"):
                 s = ig.situacao(r["recipiente"])
                 if s == "PUBLISHED": d.anotar("instagram", estado="publicado", aviso="confirmado na segunda consulta"); return

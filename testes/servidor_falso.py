@@ -82,6 +82,7 @@ def servidor(m):
                 return 200, p
             # Instagram
             if c == "/ig/me/assigned_instagram_accounts": return 200, {"data": [{"id": "88", "username": "outra_conta"}, {"id": "77", "username": m.perfil}]}
+            if c == "/ig/77/media" and self.command == "GET": return 200, {"data": [{"id": k, "caption": v.get("caption"), "permalink": f"https://insta.example/{k}"} for k, v in m.midias.items()]}
             if c == "/ig/77/media": i = m.novo("5"); f = dict(up.parse_qsl(b.decode())); m.recip[i] = {"status": "FINISHED", **f}; return 200, {"id": i}
             if c == "/ig/77/media_publish": r = dict(up.parse_qsl(b.decode()))["creation_id"]; m.recip[r]["status"] = "PUBLISHED"; i = m.novo("6"); m.midias[i] = m.recip[r]; return 200, {"id": i}
             if x := re.fullmatch(r"/ig/(\w+)", c): return 200, {"status_code": m.recip[x[1]]["status"]} if x[1] in m.recip else {"permalink": "https://www.instagram.com/reel/x/"}

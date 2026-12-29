@@ -83,6 +83,9 @@ for v in m.posts.values(): v["status"] = "LIVE"
 certo("confirma o que saiu", ep.verificar({**p, "dias": [7], "limpar_depois_de": 14}, dr, b) == [] and reg()["youtube"]["estado"] == "publicado" and m.ler(d, "dia007_completo.mp4"))
 r = json.loads(m.ler(d, "registro.json")); [x.update(em=velho) for x in r["redes"].values()]; dr.gravar(d, "registro.json", obj=r); ep.verificar({**p, "dias": [7], "limpar_depois_de": 14}, dr, b)
 certo("14 dias depois tira só os vídeos dele", m.ler(d, "dia007_completo.mp4") is None and m.ler(d, "resultado.json") and m.ler(d, "x") is None)
+print("Reel que já está no perfil"); m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.midias["9"] = {"caption": "LEGENDA!\n\noutro fim"}
+certo("posto por outra mão: não publica outro", ep.publicar(p, dr, b) == [] and len(m.midias) == 1 and not m.recip and reg()["instagram"]["estado"] == "publicado" and "já estava" in reg()["instagram"]["aviso"])
+m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.falhas = [("GET", "/77/media", "antes", 403)]; e = ep.publicar(p, dr, b); certo("perfil que não dá para ler: não publica", bool(e) and not m.midias and not m.recip)
 print("só o Reel"); m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.arq = {k: v for k, v in m.arq.items() if v["name"] != "dia007_completo.mp4"}; p["aprovado"].pop("completo"); certo("sai sem o vídeo completo na pasta", ep.publicar(p, dr, b) == [] and len(m.midias) == 1)
 m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; p["aprovado"]["short"] = "0"; certo("mas nunca com outro vídeo", recusa(lambda: ep.publicar(p, dr, b), "o vídeo mudou") and not m.midias)
 print("cofre"); import base64; k = base64.b64encode(b"k" * 32).decode(); import time; o = {"feito_em": time.time(), "acao": "montar", "acessos": {"drive": "ya29.çã"}}; t = cofre.lacrar(o, k); certo("abre", cofre.abrir(t, k) == o and "ya29" not in t)

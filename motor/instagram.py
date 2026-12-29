@@ -1,9 +1,15 @@
 """Instagram: Reel publicado na hora (a interface oficial não programa). O vídeo passa por um endereço assinado e curto do GitHub."""
-import os, time
+import os, re, time, unicodedata
 from rede import chamar, Recusa
 
 IG = "https://graph.facebook.com/v26.0"   # "login unificado": o acesso é do portfólio e alcança as contas que ele entregou ao aplicativo
 GH = "https://api.github.com"
+
+
+def _comeco(legenda):
+    """Primeira linha da legenda, sem acento, pontuação nem maiúscula: serve para reconhecer o mesmo Reel posto por outra pessoa ou outra IA."""
+    l = next((x for x in (legenda or "").splitlines() if x.strip()), ""); l = unicodedata.normalize("NFD", l.lower())
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in l if not unicodedata.combining(c))).strip()[:60]
 
 
 class Instagram:
@@ -13,6 +19,11 @@ class Instagram:
         certa = [c for c in contas if c.get("username", "").lower() == perfil.lstrip("@").lower()]
         if not certa: raise Recusa("Instagram", "conta errada", f"a autorização alcança {', '.join('@' + str(c.get('username')) for c in contas) or 'nenhuma conta'}, e não {perfil}")
         self.id = certa[0]["id"]
+
+    def ja_no_perfil(self, legenda):
+        """Endereço do post recente com a mesma primeira linha, ou "". Se a lista não puder ser lida, o erro sobe e nada é publicado."""
+        j = chamar("Instagram", "GET", f"{self.b}/{self.id}/media", headers=self.t, params={"fields": "id,caption,permalink", "limit": 30}).json(); c = _comeco(legenda)
+        return next((x.get("permalink") or "sem endereço" for x in j.get("data", []) if c and _comeco(x.get("caption")) == c), "")
 
     def preparar(self, url, legenda, capa_ms):
         """Cria o recipiente e espera o Instagram processar. Ainda não publica; se falhar aqui, nada saiu e pode repetir."""
