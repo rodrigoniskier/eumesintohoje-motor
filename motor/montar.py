@@ -58,6 +58,17 @@ def cena(c, t, W, H):
     return img.resize((W, H), Image.BICUBIC, box=(x, y, x + w, y + h))
 
 
+def encaixar(cenas, T, CF):
+    """Se o trecho escolhido é mais curto que o tempo na tela, usa mais do próprio clipe (primeiro depois, então antes) para a imagem não ficar parada.
+    "fixo": true no plano mantém o trecho exato."""
+    for i, c in enumerate(cenas):
+        dur = (cenas[i + 1]["T"] if i + 1 < len(cenas) else T) - c["T"] + (CF / 2 if i else 0) + (CF / 2 if i + 1 < len(cenas) else 0)
+        a, b = c["trecho"]; total = quadros(c["clipe"])[1] / FPS
+        if b - a < dur and not c.get("fixo"):
+            b = min(total, a + dur); c["trecho"] = [max(0, min(a, b - dur)), b]
+    return cenas
+
+
 def base_em(t, cenas, W, H, CF):
     k = max(i for i, c in enumerate(cenas) if c["T"] - CF / 2 <= t or i == 0)
     ini = lambda i: cenas[i]["T"] - (CF / 2 if i else 0)
@@ -77,7 +88,7 @@ def preparar_completo():
         f["I"], f["F"] = f["ini"] + off, f["fim"] + off
     fim = fs[-1]["F"]; T = fim + 10.0
     tX = P["cena_final_em"] + off
-    cenas = [dict(c, T=max(0, c["em"] + off)) for c in P["cenas"]]
+    cenas = encaixar([dict(c, T=max(0, c["em"] + off)) for c in P["cenas"]], T, 1.0)
     painel = Painel(W / 2, H * 0.775, 1340, 320)
     cam = [camada_texto(f, 1180, 50) for f in fs]
     leg = [camada_texto(f, 1500, 42) for f in fs]
@@ -158,6 +169,7 @@ def preparar_short():
         pos += b - a + f.get("depois", 0.12)
     fim = fs[-1]["F"]; T = fim + 4.0
     cenas = [dict(c, T=0 if c["frase"] == 0 else fs[c["frase"]]["I"] - 0.25) for c in P["cenas_short"]]
+    encaixar(cenas, T, 0.6)
     painel = Painel(W / 2, H * 0.69, 960, 400, 40)
     # frases com o mesmo "tela" mostram o texto inteiro de uma vez
     telas = []
