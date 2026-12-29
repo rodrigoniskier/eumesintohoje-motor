@@ -1,0 +1,58 @@
+"""Instagram: Reel publicado na hora (a interface oficial não programa). O vídeo passa por um endereço assinado e curto do GitHub."""
+import os, time
+from rede import chamar, Recusa
+
+IG = "https://graph.instagram.com/v26.0"
+GH = "https://api.github.com"
+
+
+class Instagram:
+    def __init__(self, acesso, perfil, base=IG, espera=20):
+        self.t, self.b, self.espera = {"Authorization": f"Bearer {acesso}"}, base, espera
+        j = chamar("Instagram", "GET", f"{base}/me", headers=self.t, params={"fields": "user_id,username,account_type"}).json()
+        j = j.get("data", [j])[0] if isinstance(j.get("data"), list) else j
+        if j.get("username", "").lower() != perfil.lstrip("@").lower(): raise Recusa("Instagram", "conta errada", f"a autorização é de @{j.get('username')}, e não de {perfil}")
+        self.id = j["user_id"]
+
+    def preparar(self, url, legenda, capa_ms):
+        """Cria o recipiente e espera o Instagram processar. Ainda não publica; se falhar aqui, nada saiu e pode repetir."""
+        d = {"media_type": "REELS", "video_url": url, "caption": legenda, "share_to_feed": "true", "thumb_offset": str(capa_ms), "is_ai_generated": "true"}
+        c = chamar("Instagram", "POST", f"{self.b}/{self.id}/media", headers=self.t, data=d).json()["id"]
+        for _ in range(45):
+            j = chamar("Instagram", "GET", f"{self.b}/{c}", headers=self.t, params={"fields": "status_code,status"}).json()
+            if j.get("status_code") == "FINISHED": return c
+            if j.get("status_code") in ("ERROR", "EXPIRED"): raise Recusa("Instagram", j["status_code"], str(j.get("status", ""))[:200])
+            time.sleep(self.espera)
+        raise Recusa("Instagram", "demora", "o vídeo não terminou de processar em 15 minutos")
+
+    def publicar(self, recipiente):
+        m = chamar("Instagram", "POST", f"{self.b}/{self.id}/media_publish", headers=self.t, data={"creation_id": recipiente}, tempo=120).json()["id"]
+        try: link = chamar("Instagram", "GET", f"{self.b}/{m}", headers=self.t, params={"fields": "permalink"}).json().get("permalink")
+        except Recusa: link = None
+        return m, link
+
+    def situacao(self, recipiente):
+        return chamar("Instagram", "GET", f"{self.b}/{recipiente}", headers=self.t, params={"fields": "status_code"}).json().get("status_code")
+
+
+class Passagem:
+    """Guarda o Short num rascunho de release (invisível para o público) só enquanto o Instagram o busca, e apaga em seguida."""
+    def __init__(self, arq, repo=None, acesso=None, base=GH, sobe="https://uploads.github.com"):
+        self.arq, self.repo, self.base, self.sobe = arq, repo or os.environ["GITHUB_REPOSITORY"], base, sobe
+        self.h = {"Authorization": f"Bearer {acesso or os.environ['GITHUB_TOKEN']}", "X-GitHub-Api-Version": "2022-11-28"}
+
+    def __enter__(self):
+        self.rel = chamar("GitHub", "POST", f"{self.base}/repos/{self.repo}/releases", headers=self.h, json={"tag_name": f"passagem-{int(time.time())}", "name": "passagem temporária", "draft": True}).json()["id"]
+        try:
+            with open(self.arq, "rb") as f:
+                a = chamar("GitHub", "POST", f"{self.sobe}/repos/{self.repo}/releases/{self.rel}/assets", headers={**self.h, "Content-Type": "video/mp4"}, params={"name": "short.mp4"}, data=f, tempo=300).json()
+            r = chamar("GitHub", "GET", f"{self.base}/repos/{self.repo}/releases/assets/{a['id']}", headers={**self.h, "Accept": "application/octet-stream"}, ok=(302,), allow_redirects=False)
+            u = r.headers["Location"]
+            if os.environ.get("GITHUB_ACTIONS"): print(f"::add-mask::{u}", flush=True)
+            return u
+        except BaseException:
+            self.__exit__(None, None, None); raise
+
+    def __exit__(self, *_):
+        try: chamar("GitHub", "DELETE", f"{self.base}/repos/{self.repo}/releases/{self.rel}", headers=self.h, repetir=True, ok=(204, 404))
+        except Recusa: print("aviso: sobrou um rascunho de release; a limpeza da próxima execução o apaga")

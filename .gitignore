@@ -1,0 +1,11 @@
+__pycache__/
+*.mp4
+*.m4a
+*.mp3
+*.wav
+*.zip
+*.png
+*.jpg
+.env
+indice.json
+resultado.json

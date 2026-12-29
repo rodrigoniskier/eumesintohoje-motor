@@ -1,0 +1,31 @@
+name: Montar um dia
+run-name: Montar (${{ inputs.rotulo }})
+on:
+  workflow_dispatch:
+    inputs:
+      pedido: {description: Pedido lacrado pelo painel, required: true, type: string}
+      rotulo: {description: Nome da execução, required: false, type: string, default: pelo painel}
+permissions:
+  contents: read
+concurrency: {group: motor-montar, cancel-in-progress: false}
+jobs:
+  montar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: '3.12', cache: pip}
+      - uses: actions/cache@v6
+        with: {path: ~/.cache/huggingface, key: vozes-small-turbo-1}
+      - name: Preparar a máquina
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-inter fonts-liberation fonts-dejavu-core >/dev/null
+          python -m pip install --quiet -r requirements.txt
+      - name: Montar e conferir
+        env:
+          PEDIDO: ${{ inputs.pedido }}
+          MOTOR_CHAVE: ${{ secrets.MOTOR_CHAVE }}
+        run: python motor/etapa_montar.py

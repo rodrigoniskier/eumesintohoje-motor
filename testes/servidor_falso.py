@@ -1,0 +1,90 @@
+"""Imita Drive, YouTube, Blogger, Instagram e GitHub na própria máquina, com falhas de propósito, para testar o motor sem tocar em conta nenhuma."""
+import datetime as dt, hashlib, json, re, threading, urllib.parse as up
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PASTA = "application/vnd.google-apps.folder"
+
+
+class Mundo:
+    def __init__(self): self.arq, self.videos, self.posts, self.midias, self.recip, self.rel, self.sess = {}, {}, {}, {}, {}, {}, {}; self.n = 0; self.falhas = []; self.log = []; self.canal, self.perfil = "@eumesintohoje", "eumesintohoje"
+    def novo(self, p="x"): self.n += 1; return f"{p}{self.n}"
+    def pasta(self, pai, nome): i = self.novo("p"); self.arq[i] = self._m(i, nome, PASTA, pai); return i
+    def _m(self, i, nome, tipo, pai):
+        t = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(milliseconds=self.n)).isoformat(); return {"id": i, "name": nome, "mimeType": tipo, "parents": [pai], "createdTime": t, "modifiedTime": t, "trashed": False}
+    def por(self, pai, nome, dados, tipo="application/octet-stream", id_=None):
+        i = id_ or self.novo("f")
+        if not id_: self.arq[i] = self._m(i, nome, tipo, pai)
+        self.n += 1; self.arq[i].update(dados=dados, md5Checksum=hashlib.md5(dados).hexdigest(), size=str(len(dados)), modifiedTime=(dt.datetime.now(dt.timezone.utc) + dt.timedelta(milliseconds=self.n)).isoformat()); return i
+    def filhos(self, pai): return [{k: v for k, v in a.items() if k != "dados"} for a in self.arq.values() if pai in a["parents"] and not a["trashed"]]
+    def ler(self, pai, nome): return next((a["dados"] for a in self.arq.values() if a["name"] == nome and pai in a["parents"] and not a["trashed"]), None)
+
+
+def servidor(m):
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def sai(self, st, obj=None, h=None):
+            b = b"" if obj is None else obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+            self.send_response(st)
+            for k, v in (h or {}).items(): self.send_header(k, v)
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def corpo(self): return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        def trata(self):
+            u = up.urlparse(self.path); q = {k: v[0] for k, v in up.parse_qs(u.query).items()}; c = u.path; me = self.command; b = self.corpo(); base = f"http://{self.headers['Host']}"
+            m.log.append((me, c, q))
+            for f in list(m.falhas):          # (método, pedaço do caminho, "antes"|"depois", status ou None para cortar a ligação)
+                if f[0] == me and f[1] in c and f[2] == "antes": m.falhas.remove(f); return self.connection.close() if f[3] is None else self.sai(f[3], {"error": {"message": "falha de teste"}})
+            r = self.rota(me, c, q, b, base)
+            for f in list(m.falhas):
+                if f[0] == me and f[1] in c and f[2] == "depois": m.falhas.remove(f); self.close_connection = True; return self.connection.close()
+            self.sai(*r)
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = trata
+        def rota(self, me, c, q, b, base):
+            J = lambda: json.loads(b or b"{}")
+            # Drive
+            if c == "/drive/v3/files" and me == "GET":
+                p = re.match(r"'([^']+)' in parents", q["q"]).group(1); return 200, {"files": m.filhos(p)}
+            if c == "/drive/v3/files": j = J(); return 200, {"id": m.pasta(j["parents"][0], j["name"])}
+            if x := re.fullmatch(r"/drive/v3/files/(\w+)", c):
+                a = m.arq[x[1]]
+                if me == "PATCH": a["trashed"] = J().get("trashed", a["trashed"]); return 200, {}
+                return 200, a["dados"]
+            if c.startswith("/upload/drive/v3/files"):
+                s = m.novo("s"); m.sess[s] = ("drive", c.rsplit("/", 1)[1] if me == "PATCH" else None, J()); return 200, {}, {"Location": f"{base}/sessao/{s}"}
+            if c.startswith("/sessao/"):
+                s = m.sess[c.split("/")[2]]
+                if s[0] == "drive": i = m.por((s[2].get("parents") or [None])[0], s[2]["name"], b, self.headers["Content-Type"], s[1]); return 200, {k: v for k, v in m.arq[i].items() if k != "dados"}
+                r = self.headers["Content-Range"]; tam = int(r.split("/")[1])
+                if not r.startswith("bytes */"): s[3].extend(b)
+                if len(s[3]) < tam: return 308, None, ({"Range": f"bytes=0-{len(s[3]) - 1}"} if s[3] else {})
+                if not s[4]: i = m.novo("yt"); s[4].append(i); m.videos[i] = {"id": i, **s[2], "tam": len(s[3])}
+                return 200, {"id": s[4][0]}
+            # YouTube
+            if c == "/youtube/v3/channels": return 200, {"items": [{"snippet": {"customUrl": m.canal}}]}
+            if c == "/upload/youtube/v3/videos": s = m.novo("s"); m.sess[s] = ("yt", None, J(), bytearray(), []); return 200, {}, {"Location": f"{base}/sessao/{s}"}
+            if c == "/upload/youtube/v3/thumbnails/set": m.videos[q["videoId"]]["capa"] = len(b); return 200, {}
+            if c == "/youtube/v3/videos":
+                if me == "PUT": j = J(); m.videos[j["id"]]["status"] = j["status"]; return 200, {}
+                v = m.videos.get(q["id"]); s = dict(v["status"]) if v else {}
+                if s.get("publishAt"): s["publishAt"] = dt.datetime.fromisoformat(s["publishAt"]).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                return 200, {"items": [{**v, "status": s}] if v else []}
+            # Blogger
+            if c == "/blogger/v3/blogs/byurl": return 200, {"id": "b1"}
+            if c == "/blogger/v3/blogs/b1/posts": i = m.novo("9"); m.posts[i] = {"id": i, "status": "DRAFT", **J()}; return 200, m.posts[i]
+            if x := re.fullmatch(r"/blogger/v3/blogs/b1/posts/(\w+)(/\w+)?", c):
+                p = m.posts[x[1]]
+                if x[2] == "/publish": p.update(status="SCHEDULED", published=q["publishDate"], url="http://eumesintohoje.blogspot.com/x.html")
+                if x[2] == "/revert": p["status"] = "DRAFT"
+                return 200, p
+            # Instagram
+            if c == "/ig/me": return 200, {"user_id": "77", "username": m.perfil}
+            if c == "/ig/77/media": i = m.novo("5"); f = dict(up.parse_qsl(b.decode())); m.recip[i] = {"status": "FINISHED", **f}; return 200, {"id": i}
+            if c == "/ig/77/media_publish": r = dict(up.parse_qsl(b.decode()))["creation_id"]; m.recip[r]["status"] = "PUBLISHED"; i = m.novo("6"); m.midias[i] = m.recip[r]; return 200, {"id": i}
+            if x := re.fullmatch(r"/ig/(\w+)", c): return 200, {"status_code": m.recip[x[1]]["status"]} if x[1] in m.recip else {"permalink": "https://www.instagram.com/reel/x/"}
+            # GitHub
+            if c.endswith("/releases") and me == "POST": i = m.novo("7"); m.rel[i] = J(); return 201, {"id": i}
+            if x := re.search(r"/releases/(\w+)/assets$", c): m.rel[x[1]]["dados"] = b; return 201, {"id": x[1]}
+            if x := re.search(r"/releases/assets/(\w+)$", c): return 302, None, {"Location": "https://assinado.example/short.mp4?sig=x"}
+            if x := re.search(r"/releases/(\w+)$", c): m.rel.pop(x[1], None); return 204, None
+            return 404, {"error": {"message": "rota " + c}}
+    s = ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); return s, f"http://127.0.0.1:{s.server_port}"
