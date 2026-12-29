@@ -9,6 +9,8 @@
 - Blogger: conferir qual é o blog, criar e programar postagens.
 - Google Drive e Planilhas: ler e guardar os arquivos de produção.
 
+O que o painel acessa no Instagram, com a autorização do autor: conferir qual é a conta e publicar os vídeos aprovados. A Meta inclui a permissão de mensagens, que o painel não usa. Para cancelar: configurações do portfólio na Meta, em Apps conectados.
+
 **O que o painel guarda.** Os acessos das contas do autor, no projeto particular dele no Google Apps Script, e o registro do que foi publicado. Eles não ficam neste repositório.
 
 **O que o painel não faz.** Não coleta dados de espectadores, leitores ou visitantes, não usa os dados para anúncios e não vende nem repassa dados a terceiros. Para montar e publicar, os arquivos passam por máquinas temporárias do GitHub Actions, apagadas ao fim de cada execução.
