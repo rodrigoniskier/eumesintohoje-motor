@@ -116,10 +116,10 @@ def publicar(p, dr, bases):
             if teste: d.anotar(chave, estado="teste"); return
             j = b.programar(id_, bq); d.anotar(chave, estado="programado", para=bq, link=j.get("url"))
         tenta("Blog", f)
-    if "instagram" in redes and not teste:
+    if "instagram" in redes:
         def f():
-            r = d.r("instagram")
-            if r.get("estado") == "publicado": return
+            r = d.r("teste_instagram" if teste else "instagram")
+            if r.get("estado") in ("publicado", "teste"): return
             ig = Instagram(ac["instagram"], alvo["perfil"], **bases.get("instagram", {}))
             if r.get("estado") == "enviando" and r.get("recipiente"):
                 s = ig.situacao(r["recipiente"])
@@ -131,7 +131,8 @@ def publicar(p, dr, bases):
                 try: c = ig.preparar(url, leg, 1500)
                 except Recusa as e:          # a rede vem baixando o limite de hashtags; nada foi publicado ainda
                     if "hashtag" not in e.motivo.lower() or leg == curta: raise
-                    c = ig.preparar(url, curta, 1500); d.anotar("instagram", aviso="saiu com 5 hashtags, porque a rede recusou 30")
+                    c = ig.preparar(url, curta, 1500); d.anotar("teste_instagram" if teste else "instagram", aviso="saiu com 5 hashtags, porque a rede recusou 30")
+            if teste: d.anotar("teste_instagram", estado="teste", aviso="o Instagram aceitou o vídeo e a legenda; nada foi publicado"); return      # o recipiente vence sozinho em 24 horas
             d.anotar("instagram", estado="enviando", recipiente=c)
             try: m, link = ig.publicar(c)
             except Recusa as e:

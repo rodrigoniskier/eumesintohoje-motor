@@ -72,7 +72,9 @@ m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; p["hashtags"] = "curta
 m, dr, p, b, reg, d = cena(); r = json.loads(m.ler(d, "resultado.json")); r["textos"]["blog"] = None; j = dr.gravar(d, "resultado.json", obj=r); p["aprovado"]["resultado"] = j["md5Checksum"]
 certo("sem texto de blog, o vídeo sai e o blog fica de fora", ep.publicar(p, dr, b) == [] and len(m.videos) == 2 and not m.posts and reg()["blog"]["estado"] == "sem_texto")
 print("teste privado"); m, dr, p, b, reg, d = cena(); p["modo"] = "teste"; certo("sobe privado, sem data, blog em rascunho", ep.publicar(p, dr, b) == [] and all("publishAt" not in v["status"] and v["snippet"]["title"].startswith("TESTE PRIVADO") for v in m.videos.values()) and list(m.posts.values())[0]["status"] == "DRAFT")
-p["modo"] = "valer"; certo("depois do teste, o envio de verdade é outro", ep.publicar(p, dr, b) == [] and len(m.videos) == 4)
+p["redes"] = ["instagram"]; certo("no Instagram só prepara", ep.publicar(p, dr, b) == [] and len(m.recip) == 1 and not m.midias and reg()["teste_instagram"]["estado"] == "teste" and "instagram" not in reg() and not m.rel)
+p["modo"] = "valer"; certo("depois do teste, o Reel de verdade sai uma vez", ep.publicar(p, dr, b) == [] and len(m.midias) == 1 and reg()["instagram"]["estado"] == "publicado"); p["redes"] = ["youtube", "blog"]
+certo("depois do teste, o envio de verdade é outro", ep.publicar(p, dr, b) == [] and len(m.videos) == 4)
 print("conferir e limpar"); r = json.loads(m.ler(d, "registro.json")); velho = (ep.agora() - dt.timedelta(days=20)).isoformat()
 for k in ("youtube", "short", "blog"): r["redes"][k].update(para=velho)
 dr.gravar(d, "registro.json", obj=r); e = ep.verificar({**p, "dias": [7], "limpar_depois_de": 14}, dr, b); certo("avisa o que não saiu", len(e) == 3)
