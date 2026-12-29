@@ -24,9 +24,9 @@ def cena(dia=7):
     ids = {k: m.por(d, f"dia{dia:03d}_{k}.mp4", BYTES + k.encode()) for k in ("completo", "short")}
     res = {"estado": "pronto", "textos": TX, "arquivos": {k: {"id": i, "md5": m.arq[i]["md5Checksum"]} for k, i in ids.items()}}
     r = m.por(d, "resultado.json", json.dumps(res).encode())
-    p = {"acao": "publicar", "dia": dia, "data": AMANHA, "redes": ["youtube", "blog"], "pastas": {"dias": raiz}, "formulario": "https://forms.example/f", "acessos": {k: "acesso-" + k for k in ("drive", "youtube", "blogger", "instagram")},
+    p = {"acao": "publicar", "dia": dia, "data": AMANHA, "redes": ["youtube", "blog"], "pastas": {"dias": raiz}, "formulario": "https://forms.example/f", "acessos": {k: "acesso-" + k for k in ("drive", "youtube", "blogger", "instagram", "tiktok")},
          "alvo": {"canal": "@eumesintohoje", "blog": "https://eumesintohoje.blogspot.com/", "perfil": "@eumesintohoje"}, "aprovado": {"resultado": m.arq[r]["md5Checksum"], **{k: res["arquivos"][k]["md5"] for k in ids}}}
-    b = {"youtube": {"base": base}, "blogger": {"base": base}, "instagram": {"base": base + "/ig", "espera": 0}, "passagem": {"base": base, "sobe": base}}
+    b = {"youtube": {"base": base}, "blogger": {"base": base}, "instagram": {"base": base + "/ig", "espera": 0}, "passagem": {"base": base, "sobe": base}, "tiktok": {"base": base + "/tt", "sobe": base + "/tt", "espera": 0}}
     for f in os.listdir(os.environ["MOTOR_TRABALHO"]):
         if f.startswith("007"): os.remove(os.environ["MOTOR_TRABALHO"] + "/" + f)
     reg = lambda: json.loads(m.ler(d, "registro.json") or b"{}").get("redes", {})
@@ -86,6 +86,23 @@ certo("14 dias depois tira só os vídeos dele", m.ler(d, "dia007_completo.mp4")
 print("Reel que já está no perfil"); m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.midias["9"] = {"caption": "LEGENDA!\n\noutro fim"}
 certo("posto por outra mão: não publica outro", ep.publicar(p, dr, b) == [] and len(m.midias) == 1 and not m.recip and reg()["instagram"]["estado"] == "publicado" and "já estava" in reg()["instagram"]["aviso"])
 m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.falhas = [("GET", "/77/media", "antes", 403)]; e = ep.publicar(p, dr, b); certo("perfil que não dá para ler: não publica", bool(e) and not m.midias and not m.recip)
+print("TikTok"); m, dr, p, b, reg, d = cena(); p["redes"] = ["tiktok"]; certo("programa uma vez, às 6h", ep.publicar(p, dr, b) == [] and len(m.tt) == 1 and list(m.tt.values())[0]["dueAt"] == f"{AMANHA}T09:00:00Z"); x = list(m.tt.values())[0]
+certo("na conta certa, com selo de IA, automático", x["channelId"] == "c1" and x["metadata"]["tiktok"]["isAiGenerated"] is True and x["schedulingType"] == "automatic" and x["text"] == "t" and x["status"] == "scheduled")
+ep.publicar(p, dr, b); certo("repetir não duplica", len(m.tt) == 1)
+certo("parar tudo tira do Buffer", ep.segurar({**p, "dias": [7]}, dr, b) == [] and not m.tt and reg()["tiktok"]["estado"] == "segurado")
+certo("e religar programa de novo", ep.publicar(p, dr, b) == [] and len(m.tt) == 1)
+def passou():
+    r = json.loads(m.ler(d, "registro.json")); r["redes"]["tiktok"]["para"] = (ep.agora() - dt.timedelta(hours=1)).isoformat(); dr.gravar(d, "registro.json", obj=r)
+passou(); certo("avisa se não saiu", "não saiu" in ep.verificar({**p, "dias": [7]}, dr, b)[0]); list(m.tt.values())[0]["status"] = "sent"
+certo("confirma o que saiu, com o endereço", ep.verificar({**p, "dias": [7]}, dr, b) == [] and reg()["tiktok"]["estado"] == "publicado" and "tiktok.com" in reg()["tiktok"]["link"])
+m, dr, p, b, reg, d = cena(); p["redes"] = ["tiktok"]; ep.publicar(p, dr, b); passou(); list(m.tt.values())[0]["status"] = "error"; e = ep.verificar({**p, "dias": [7]}, dr, b); certo("erro do TikTok aparece", "conta desligada" in e[0] and reg()["tiktok"]["estado"] == "recusado")
+m, dr, p, b, reg, d = cena(); p["redes"] = ["tiktok"]; p["modo"] = "teste"; certo("teste fica em rascunho", ep.publicar(p, dr, b) == [] and list(m.tt.values())[0]["status"] == "draft" and "tiktok" not in reg()); p["modo"] = "valer"; ep.publicar(p, dr, b); certo("e o de verdade é outro", len(m.tt) == 2 and reg()["tiktok"]["estado"] == "programado")
+m, dr, p, b, reg, d = cena(); p["redes"] = ["tiktok"]; m.tt_nome = "netpaystudio"; e = ep.publicar(p, dr, b); certo("outra conta é recusada", not m.tt and "conta errada" in e[0] and not m.subidos)
+m, dr, p, b, reg, d = cena(); p["redes"] = ["tiktok"]; m.tt_solto = True; e = ep.publicar(p, dr, b); certo("conta desligada pede para reconectar", not m.tt and "reconectada" in e[0]); m.tt_solto = False; ep.publicar(p, dr, b); certo("e depois sai", len(m.tt) == 1)
+m, dr, p, b, reg, d = cena(); p["redes"] = ["youtube", "blog", "tiktok"]; m.tt_cheio = True; e = ep.publicar(p, dr, b); certo("fila cheia do Buffer não trava o YouTube", len(m.videos) == 2 and len(e) == 1 and reg()["tiktok"]["estado"] == "recusado"); m.tt_cheio = False; certo("e tenta de novo sem repetir o resto", ep.publicar(p, dr, b) == [] and len(m.tt) == 1 and len(m.videos) == 2)
+m, dr, p, b, reg, d = cena(); p["redes"] = ["tiktok"]; orig = ep.TikTok.programar
+def perde(self, *a, **k): orig(self, *a, **k); raise Recusa("Buffer", "nada", "ReadTimeout")
+ep.TikTok.programar = perde; ep.publicar(p, dr, b); ep.TikTok.programar = orig; ep.publicar(p, dr, b); certo("resposta perdida não envia duas vezes", len(m.tt) == 1 and reg()["tiktok"]["estado"] == "conferir")
 print("só o Reel"); m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.arq = {k: v for k, v in m.arq.items() if v["name"] != "dia007_completo.mp4"}; p["aprovado"].pop("completo"); certo("sai sem o vídeo completo na pasta", ep.publicar(p, dr, b) == [] and len(m.midias) == 1)
 m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; p["aprovado"]["short"] = "0"; certo("mas nunca com outro vídeo", recusa(lambda: ep.publicar(p, dr, b), "o vídeo mudou") and not m.midias)
 print("cofre"); import base64; k = base64.b64encode(b"k" * 32).decode(); import time; o = {"feito_em": time.time(), "acao": "montar", "acessos": {"drive": "ya29.çã"}}; t = cofre.lacrar(o, k); certo("abre", cofre.abrir(t, k) == o and "ya29" not in t)

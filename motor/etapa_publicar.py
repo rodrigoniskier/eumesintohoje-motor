@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Etapas 3 e 4: programa no YouTube e no blog, publica no Instagram na hora, segura e confere.
+"""Etapas 3 e 4: programa no YouTube, no blog e no TikTok, publica no Instagram na hora, segura e confere.
 
 Regras que nada aqui contorna:
 - só sai o que foi aprovado: o pedido traz a impressão digital dos arquivos que o professor viu; se algo mudou, para;
@@ -12,6 +12,7 @@ from blogger import Blogger
 from drive import Drive
 from instagram import Instagram, Passagem
 from rede import Recusa
+from tiktok import TikTok
 from youtube import YouTube
 
 W = os.environ.get("MOTOR_TRABALHO", "/tmp/motor"); FUSO = dt.timezone(dt.timedelta(hours=-3))      # Fortaleza não tem horário de verão
@@ -141,6 +142,20 @@ def publicar(p, dr, bases):
                 d.anotar("instagram", estado="recusado" if certo else "conferir", problema=str(e)); raise
             d.anotar("instagram", estado="publicado", id=m, link=link)
         tenta("Instagram", f)
+    if "tiktok" in redes:
+        def f():
+            chave = "teste_tiktok" if teste else "tiktok"; r = d.r(chave)
+            if r.get("estado") in ("programado", "publicado", "teste"): return
+            if r.get("estado") in ("enviando", "conferir"):
+                d.anotar(chave, estado="conferir", problema="a resposta do Buffer se perdeu no envio anterior; confira a fila no site dele antes de repetir"); raise Recusa("TikTok", "dúvida", "o envio anterior ficou sem resposta")
+            tk = TikTok(ac["tiktok"], alvo["perfil"], **bases.get("tiktok", {})); v = tk.enviar_arquivo(d.video("short"))
+            tq = max(quando(p["data"], h.get("tiktok", "06:00")), agora() + dt.timedelta(minutes=10)); d.anotar(chave, estado="enviando", para=tq.isoformat())
+            try: id_ = tk.programar(v, tx["tiktok"]["legenda"], tq.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), 1500, rascunho=teste)
+            except Recusa as e:
+                certo = isinstance(e.status, int) and 400 <= e.status < 500
+                d.anotar(chave, estado="recusado" if certo else "conferir", problema=str(e)); raise
+            d.anotar(chave, estado="teste" if teste else "programado", id=id_, problema="", **({"aviso": "ficou em rascunho no Buffer; nada foi publicado"} if teste else {}))
+        tenta("TikTok", f)
     if erros: d.anotar("motor", estado="erro", problema=" | ".join(erros)[:900])
     elif d.r("motor"): d.anotar("motor", estado="ok", problema="")
     return erros
@@ -158,6 +173,9 @@ def segurar(p, dr, bases):
                 s = YouTube(ac["youtube"], **bases.get("youtube", {})).reprogramar(r["id"], None) if rede != "blog" else Blogger(ac["blogger"], p["alvo"]["blog"], **bases.get("blogger", {})).segurar(r["id"])
                 d.anotar(rede, estado=s, para=None)
             except (Recusa, KeyError) as e: erros.append(f"dia {n}, {rede}: {e}"); d.anotar(rede, problema=str(e))
+        if d.r("tiktok").get("estado") == "programado":
+            try: TikTok(ac["tiktok"], p["alvo"]["perfil"], **bases.get("tiktok", {})).tirar(d.r("tiktok")["id"]); d.anotar("tiktok", estado="segurado", id=None, para=None)
+            except (Recusa, KeyError) as e: erros.append(f"dia {n}, tiktok: {e}"); d.anotar("tiktok", problema=str(e))
     return erros
 
 
@@ -176,6 +194,14 @@ def verificar(p, dr, bases):
                 if saiu: d.anotar(rede, estado="publicado")
                 else: erros.append(f"dia {n}, {rede}: não saiu na hora marcada"); d.anotar(rede, problema="não saiu na hora marcada")
             except (Recusa, KeyError) as e: erros.append(f"dia {n}, {rede}: {e}")
+        r = d.r("tiktok")
+        if r.get("estado") == "programado" and dt.datetime.fromisoformat(r["para"]) < agora() - dt.timedelta(minutes=5):
+            try:
+                x = TikTok(ac["tiktok"], p["alvo"]["perfil"], **bases.get("tiktok", {})).ler(r["id"])
+                if x["status"] == "sent": d.anotar("tiktok", estado="publicado", link=x.get("externalLink"), problema="")
+                elif x["status"] == "error": m = str((x.get("error") or {}).get("message", ""))[:200]; erros.append(f"dia {n}, tiktok: {m}"); d.anotar("tiktok", estado="recusado", problema=m)
+                else: erros.append(f"dia {n}, tiktok: não saiu na hora marcada")
+            except (Recusa, KeyError) as e: erros.append(f"dia {n}, tiktok: {e}")
         fim = [x for x in d.reg["redes"].values() if x.get("estado") == "publicado"]
         if p.get("limpar_depois_de") and not d.reg.get("limpo") and len(fim) >= 2 and all(x.get("estado") in ("publicado", "ok", "teste", "sem_texto") for x in d.reg["redes"].values()) \
                 and max(dt.datetime.fromisoformat(x["em"]) for x in fim) < agora() - dt.timedelta(days=int(p["limpar_depois_de"])):
