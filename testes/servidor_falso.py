@@ -77,7 +77,7 @@ def servidor(m):
                 if x[2] == "/revert": p["status"] = "DRAFT"
                 return 200, p
             # Instagram
-            if c == "/ig/me": return 200, {"user_id": "77", "username": m.perfil}
+            if c == "/ig/me/assigned_instagram_accounts": return 200, {"data": [{"id": "88", "username": "outra_conta"}, {"id": "77", "username": m.perfil}]}
             if c == "/ig/77/media": i = m.novo("5"); f = dict(up.parse_qsl(b.decode())); m.recip[i] = {"status": "FINISHED", **f}; return 200, {"id": i}
             if c == "/ig/77/media_publish": r = dict(up.parse_qsl(b.decode()))["creation_id"]; m.recip[r]["status"] = "PUBLISHED"; i = m.novo("6"); m.midias[i] = m.recip[r]; return 200, {"id": i}
             if x := re.fullmatch(r"/ig/(\w+)", c): return 200, {"status_code": m.recip[x[1]]["status"]} if x[1] in m.recip else {"permalink": "https://www.instagram.com/reel/x/"}
@@ -88,7 +88,7 @@ def servidor(m):
             if x := re.search(r"/releases/(\w+)$", c): m.rel.pop(x[1], None); return 204, None
             # o que só o painel usa
             if c == "/token": return 200, {"access_token": "acesso-novo", "refresh_token": "permanente"}
-            if c == "/ig/v26.0/me": return 200, {"user_id": "77", "username": m.perfil}
+            if c == "/ig/v26.0/me/assigned_instagram_accounts": return 200, {"data": [{"id": "88", "username": "outra_conta"}, {"id": "77", "username": m.perfil}]}
             if c.endswith("/dispatches"): m.pedidos.append({"fluxo": c.split("/")[-2], **J()["inputs"]}); return 204, None
             if "/actions/workflows/" in c: return 200, {"id": 1}
             # comandos do teste

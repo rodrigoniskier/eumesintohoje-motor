@@ -2,17 +2,17 @@
 import os, time
 from rede import chamar, Recusa
 
-IG = "https://graph.instagram.com/v26.0"
+IG = "https://graph.facebook.com/v26.0"   # "login unificado": o acesso é do portfólio e alcança as contas que ele entregou ao aplicativo
 GH = "https://api.github.com"
 
 
 class Instagram:
     def __init__(self, acesso, perfil, base=IG, espera=20):
         self.t, self.b, self.espera = {"Authorization": f"Bearer {acesso}"}, base, espera
-        j = chamar("Instagram", "GET", f"{base}/me", headers=self.t, params={"fields": "user_id,username,account_type"}).json()
-        j = j.get("data", [j])[0] if isinstance(j.get("data"), list) else j
-        if j.get("username", "").lower() != perfil.lstrip("@").lower(): raise Recusa("Instagram", "conta errada", f"a autorização é de @{j.get('username')}, e não de {perfil}")
-        self.id = j["user_id"]
+        contas = chamar("Instagram", "GET", f"{base}/me/assigned_instagram_accounts", headers=self.t, params={"fields": "id,username", "limit": 100}).json().get("data", [])
+        certa = [c for c in contas if c.get("username", "").lower() == perfil.lstrip("@").lower()]
+        if not certa: raise Recusa("Instagram", "conta errada", f"a autorização alcança {', '.join('@' + str(c.get('username')) for c in contas) or 'nenhuma conta'}, e não {perfil}")
+        self.id = certa[0]["id"]
 
     def preparar(self, url, legenda, capa_ms):
         """Cria o recipiente e espera o Instagram processar. Ainda não publica; se falhar aqui, nada saiu e pode repetir."""
