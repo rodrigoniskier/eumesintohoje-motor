@@ -43,12 +43,12 @@ class Dia:
 
     def r(self, rede): return self.reg["redes"].get(rede, {})
 
-    def conferir_aprovacao(self, ap):
+    def conferir_aprovacao(self, ap, videos=("completo", "short")):
         res = self.arqs.get("resultado.json")
         if not res or res["md5Checksum"] != ap["resultado"]: raise Recusa("Motor", "mudou", "os textos mudaram depois da sua aprovação")
         self.res = self.dr.ler_json(self.pasta, "resultado.json")[0]
         if self.res["estado"] != "pronto": raise Recusa("Motor", "não pronto", "este dia não está pronto")
-        for m in ("completo", "short"):
+        for m in videos:
             a = self.arqs.get(f"dia{self.n:03d}_{m}.mp4")
             if not a or a["md5Checksum"] != ap[m] or ap[m] != self.res["arquivos"][m]["md5"]: raise Recusa("Motor", "mudou", "o vídeo mudou depois da sua aprovação")
 
@@ -85,7 +85,7 @@ def no_youtube(d, yt, rede, m, titulo, descricao, em, teste):
 
 
 def publicar(p, dr, bases):
-    d = Dia(dr, p["pastas"], p["dia"]); d.conferir_aprovacao(p["aprovado"]); tx = d.res["textos"]; teste = p.get("modo") == "teste"; ac = p["acessos"]; alvo = p["alvo"]
+    d = Dia(dr, p["pastas"], p["dia"]); d.conferir_aprovacao(p["aprovado"], ("completo", "short") if set(p["redes"]) & {"youtube", "blog"} else ("short",)); tx = d.res["textos"]; teste = p.get("modo") == "teste"; ac = p["acessos"]; alvo = p["alvo"]
     h = p.get("horas", {}); em = quando(p["data"], h.get("youtube", "06:00")); redes = p["redes"]; erros = []
     if not teste and set(redes) & {"youtube", "blog"} and em < agora() + dt.timedelta(minutes=20): raise Recusa("Motor", "tarde", "a hora de publicar já passou; escolha outra data")
 

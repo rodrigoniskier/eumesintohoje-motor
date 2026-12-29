@@ -45,10 +45,14 @@ def servidor(m):
             if c == "/drive/v3/files" and me == "GET":
                 p = re.match(r"'([^']+)' in parents", q["q"]).group(1); return 200, {"files": m.filhos(p)}
             if c == "/drive/v3/files": j = J(); return 200, {"id": m.pasta(j["parents"][0], j["name"])}
+            if x := re.fullmatch(r"/drive/v3/files/(\w+)/copy", c): j = J(); i = m.por(j["parents"][0], j["name"], m.arq[x[1]]["dados"]); return 200, {"id": i, "md5Checksum": m.arq[i]["md5Checksum"]}
             if x := re.fullmatch(r"/drive/v3/files/(\w+)", c):
                 a = m.arq[x[1]]
                 if me == "PATCH": a["trashed"] = J().get("trashed", a["trashed"]); return 200, {}
                 return 200, a["dados"]
+            if c == "/upload/drive/v3/files" and q.get("uploadType") == "multipart":
+                k = self.headers["Content-Type"].split("boundary=")[1].encode(); ps = [x.split(b"\r\n\r\n", 1)[1].rsplit(b"\r\n", 1)[0] for x in b.split(b"--" + k)[1:-1]]; j = json.loads(ps[0]); return 200, {"id": m.por(j["parents"][0], j["name"], ps[1], j["mimeType"])}
+            if c.startswith("/upload/drive/v3/files") and q.get("uploadType") == "media": i = c.rsplit("/", 1)[1]; m.por(None, None, b, id_=i); return 200, {"id": i}
             if c.startswith("/upload/drive/v3/files"):
                 s = m.novo("s"); m.sess[s] = ("drive", c.rsplit("/", 1)[1] if me == "PATCH" else None, J()); return 200, {}, {"Location": f"{base}/sessao/{s}"}
             if c.startswith("/sessao/"):
@@ -93,6 +97,7 @@ def servidor(m):
             if "/actions/workflows/" in c: return 200, {"id": 1}
             # comandos do teste
             if c == "/_por": j = J(); i = m.pasta(j["pai"], j["nome"]) if j.get("pasta") else m.por(j["pai"], j["nome"], j["dados"].encode()); return 200, {"id": i}
+            if c == "/_pasta": return 200, {"arquivos": {a["name"]: {"id": a["id"], "md5": a.get("md5Checksum"), "texto": a["dados"].decode("utf-8", "replace") if "dados" in a and len(a["dados"]) < 9000 else ""} for a in m.arq.values() if q["id"] in a["parents"] and not a["trashed"]}}
             if c == "/_mundo": p, m.pedidos = m.pedidos, []; return 200, {"pedidos": p, "videos": list(m.videos.values()), "posts": list(m.posts.values()), "midias": list(m.midias.values())}
             if c == "/_publicar_tudo":
                 for v in m.videos.values(): v["status"]["privacyStatus"] = "public" if v["status"].get("publishAt") else "private"
