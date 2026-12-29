@@ -21,8 +21,7 @@ jobs:
         with: {path: ~/.cache/huggingface, key: vozes-small-turbo-1}
       - name: Preparar a máquina
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-inter fonts-liberation fonts-dejavu-core >/dev/null
+          bash ferramentas/preparar.sh ffmpeg fonts-inter fonts-liberation fonts-dejavu-core
           python -m pip install --quiet -r requirements.txt
       - name: Montar e conferir
         env:

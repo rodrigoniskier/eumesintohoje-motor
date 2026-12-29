@@ -20,7 +20,7 @@ jobs:
         with: {python-version: '3.12'}
       - name: Preparar a máquina
         run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+          bash ferramentas/preparar.sh ffmpeg
           python -m pip install --quiet requests==2.32.5
       - name: Executar
         env:
