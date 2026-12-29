@@ -1,5 +1,7 @@
 # Motor do @eumesintohoje
 
+Parte do **Painel de produção dos canais**, ferramenta de uso pessoal do Prof. Rodrigo Niskier. [Política de privacidade](PRIVACIDADE.md) · [Termos de uso](TERMOS.md)
+
 Programa que monta e programa os vídeos diários do canal [@eumesintohoje](https://www.youtube.com/@eumesintohoje). Aqui fica **só o programa**: nenhum vídeo, gravação, texto do livro, senha ou acesso.
 
 ## O caminho de um dia
