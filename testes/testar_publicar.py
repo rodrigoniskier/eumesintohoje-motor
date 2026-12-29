@@ -69,6 +69,8 @@ m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; m.falhas = [("POST", "
 certo("resposta perdida fica em dúvida", reg()["instagram"]["estado"] == "conferir" and len(m.midias) == 1)
 r = json.loads(m.ler(d, "registro.json")); r["redes"]["instagram"]["estado"] = "enviando"; dr.gravar(d, "registro.json", obj=r); ep.publicar(p, dr, b); certo("e é confirmada sem publicar de novo", reg()["instagram"]["estado"] == "publicado" and len(m.midias) == 1)
 m, dr, p, b, reg, d = cena(); p["redes"] = ["instagram"]; p["hashtags"] = "curtas"; ep.publicar(p, dr, b); certo("hashtags curtas", list(m.midias.values())[0]["caption"].endswith("\n\n#a"))
+m, dr, p, b, reg, d = cena(); r = json.loads(m.ler(d, "resultado.json")); r["textos"]["blog"] = None; j = dr.gravar(d, "resultado.json", obj=r); p["aprovado"]["resultado"] = j["md5Checksum"]
+certo("sem texto de blog, o vídeo sai e o blog fica de fora", ep.publicar(p, dr, b) == [] and len(m.videos) == 2 and not m.posts and reg()["blog"]["estado"] == "sem_texto")
 print("teste privado"); m, dr, p, b, reg, d = cena(); p["modo"] = "teste"; certo("sobe privado, sem data, blog em rascunho", ep.publicar(p, dr, b) == [] and all("publishAt" not in v["status"] and v["snippet"]["title"].startswith("TESTE PRIVADO") for v in m.videos.values()) and list(m.posts.values())[0]["status"] == "DRAFT")
 p["modo"] = "valer"; certo("depois do teste, o envio de verdade é outro", ep.publicar(p, dr, b) == [] and len(m.videos) == 4)
 print("conferir e limpar"); r = json.loads(m.ler(d, "registro.json")); velho = (ep.agora() - dt.timedelta(days=20)).isoformat()

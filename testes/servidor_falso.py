@@ -6,7 +6,7 @@ PASTA = "application/vnd.google-apps.folder"
 
 
 class Mundo:
-    def __init__(self): self.arq, self.videos, self.posts, self.midias, self.recip, self.rel, self.sess = {}, {}, {}, {}, {}, {}, {}; self.n = 0; self.falhas = []; self.log = []; self.canal, self.perfil = "@eumesintohoje", "eumesintohoje"
+    def __init__(self): self.arq, self.videos, self.posts, self.midias, self.recip, self.rel, self.sess = {}, {}, {}, {}, {}, {}, {}; self.pedidos = []; self.n = 0; self.falhas = []; self.log = []; self.canal, self.perfil = "@eumesintohoje", "eumesintohoje"
     def novo(self, p="x"): self.n += 1; return f"{p}{self.n}"
     def pasta(self, pai, nome): i = self.novo("p"); self.arq[i] = self._m(i, nome, PASTA, pai); return i
     def _m(self, i, nome, tipo, pai):
@@ -86,5 +86,23 @@ def servidor(m):
             if x := re.search(r"/releases/(\w+)/assets$", c): m.rel[x[1]]["dados"] = b; return 201, {"id": x[1]}
             if x := re.search(r"/releases/assets/(\w+)$", c): return 302, None, {"Location": "https://assinado.example/short.mp4?sig=x"}
             if x := re.search(r"/releases/(\w+)$", c): m.rel.pop(x[1], None); return 204, None
+            # o que só o painel usa
+            if c == "/token": return 200, {"access_token": "acesso-novo", "refresh_token": "permanente"}
+            if c == "/ig/v26.0/me": return 200, {"user_id": "77", "username": m.perfil}
+            if c.endswith("/dispatches"): m.pedidos.append({"fluxo": c.split("/")[-2], **J()["inputs"]}); return 204, None
+            if "/actions/workflows/" in c: return 200, {"id": 1}
+            # comandos do teste
+            if c == "/_por": j = J(); i = m.pasta(j["pai"], j["nome"]) if j.get("pasta") else m.por(j["pai"], j["nome"], j["dados"].encode()); return 200, {"id": i}
+            if c == "/_mundo": p, m.pedidos = m.pedidos, []; return 200, {"pedidos": p, "videos": list(m.videos.values()), "posts": list(m.posts.values()), "midias": list(m.midias.values())}
+            if c == "/_publicar_tudo":
+                for v in m.videos.values(): v["status"]["privacyStatus"] = "public" if v["status"].get("publishAt") else "private"
+                for x in m.posts.values(): x["status"] = "LIVE" if x["status"] == "SCHEDULED" else x["status"]
+                return 200, {}
             return 404, {"error": {"message": "rota " + c}}
     s = ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); return s, f"http://127.0.0.1:{s.server_port}"
+
+
+if __name__ == "__main__":
+    import time
+    print(servidor(Mundo())[1], flush=True)
+    while True: time.sleep(60)

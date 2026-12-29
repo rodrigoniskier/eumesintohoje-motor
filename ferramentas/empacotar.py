@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Junta o que os pacotes de cada dia têm em vários arquivos num só, no formato que o motor lê.
 
-Uso: python3 empacotar.py PASTA_DIAS SAIDA.zip [--datas indice_anterior.json]
+Uso: python3 empacotar.py PASTA_DIAS SAIDA.zip [--sem-blog]      (--sem-blog: deixa o texto do blog de fora, enquanto ele é reescrito)
 PASTA_DIAS tem diaNNN/ com frases_diaNNN_v2.json, roteiro_diaNNN.md (tabela "Cenas e montagem"),
 publicacao_diaNNN.md e blog_diaNNN.html. Só lê; não muda nada ali. Se existir motor_diaNNN.json, ele traz
 as cenas já escolhidas e tem prioridade sobre a tabela.
@@ -17,7 +17,7 @@ def secao(md, titulo):
 
 
 def ler_textos(md, html, blog_md):
-    if "(falta escrever)" in blog_md[:40] or len(html) < 500: raise ValueError("o blog ainda não foi escrito")
+    sem_blog = "(falta escrever)" in blog_md[:40] or len(html) < 500          # o vídeo não espera o blog
     yt = secao(md, "YouTube, vídeo completo")
     titulo = re.match(r"Título: (.+)", yt).group(1).strip()
     corpo = yt.split("\n", 1)[1].strip()
@@ -35,10 +35,9 @@ def ler_textos(md, html, blog_md):
     ig, _, curta = ig.partition("Se a rede recusar 30 hashtags:")
     tt = re.split(r"^Nas duas redes:", secao(md, "TikTok"), flags=re.M)[0].strip()
     marc = re.search(r"^Marcadores: (.+)$", blog_md, re.M)
-    tit = re.match(r"# (.+)", blog_md).group(1).strip()
+    blog = None if sem_blog else {"titulo": re.match(r"# (.+)", blog_md).group(1).strip(), "marcadores": [x.strip() for x in marc.group(1).split(",")] if marc else [], "html": html}
     return {"youtube": {"titulo": titulo, "descricao": corpo, "rotulos": caps}, "short": {"titulo": st, "descricao": sd},
-            "instagram": {"legenda": ig.strip(), "hashtags_curtas": curta.strip()}, "tiktok": {"legenda": tt},
-            "blog": {"titulo": tit, "marcadores": [x.strip() for x in marc.group(1).split(",")] if marc else [], "html": html}}
+            "instagram": {"legenda": ig.strip(), "hashtags_curtas": curta.strip()}, "tiktok": {"legenda": tt}, "blog": blog}
 
 
 def ler_cenas(md, plano, frases):
@@ -71,7 +70,7 @@ def ler_dia(d, n):
         pac["cenas"], pac["cenas_short"], pac["camera_lenta"] = ler_cenas(p(f"roteiro_dia{n:03d}.md"), plano, fr["frases"])
         for k in ("cartao_lado", "gancho_tam", "gancho_tam_short", "gancho_y_short", "limpeza"):
             if k in plano: pac[k] = plano[k]
-    pac["textos"] = ler_textos(p(f"publicacao_dia{n:03d}.md"), p(f"blog_dia{n:03d}.html"), p(f"blog-para-ler_dia{n:03d}.md"))
+    pac["textos"] = ler_textos(p(f"publicacao_dia{n:03d}.md"), *(p(x) if os.path.exists(f"{d}/{x}") else "" for x in (f"blog_dia{n:03d}.html", f"blog-para-ler_dia{n:03d}.md")))
     y = pac["textos"]["youtube"]; rot = y.pop("rotulos")
     bl = {}
     for i, f in enumerate(pac["frases"]):
@@ -95,12 +94,14 @@ def main():
     with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as z:
         for d in sorted(glob.glob(f"{base}/dia[0-9][0-9][0-9]")):
             n = int(d[-3:])
-            try: pac = ler_dia(d, n)
+            try:
+                pac = ler_dia(d, n)
+                if "--sem-blog" in sys.argv: pac["textos"]["blog"] = None
             except (ValueError, KeyError, AttributeError, OSError) as e: erros.append(f"dia {n}: {e}"); continue
             z.writestr(f"dia{n:03d}.json", json.dumps(pac, ensure_ascii=False))
-            ind[n] = {"clipes": sorted({c["arquivo"] for c in pac["cenas"] + pac["cenas_short"]}), "titulo": pac["textos"]["youtube"]["titulo"], "ref": pac["referencia"]}
+            ind[n] = {"clipes": sorted({c["arquivo"] for c in pac["cenas"] + pac["cenas_short"]}), "titulo": pac["textos"]["youtube"]["titulo"], "ref": pac["referencia"], "blog": bool(pac["textos"]["blog"])}
     json.dump({"versao": 1, "zip": os.path.basename(saida), "dias": ind}, open(os.path.join(os.path.dirname(os.path.abspath(saida)), "indice.json"), "w"), ensure_ascii=False)
-    print(len(ind), "dias empacotados;", len(erros), "com problema"); print("\n".join(erros))
+    print(len(ind), "dias empacotados,", sum(not x["blog"] for x in ind.values()), "ainda sem blog;", len(erros), "com problema"); print("\n".join(erros))
 
 
 if __name__ == "__main__":

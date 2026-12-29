@@ -23,7 +23,7 @@ def quando(data, hora): return dt.datetime.strptime(f"{data} {hora}", "%Y-%m-%d 
 
 
 def tags(textos):
-    t = [x for x in textos["blog"]["marcadores"] if not x.startswith("Dia ")] + ["devocional diário", "oração", "bíblia", "versículo do dia", "como você se sente hoje"]
+    t = [x for x in (textos["blog"] or {"marcadores": []})["marcadores"] if not x.startswith("Dia ")] + ["devocional diário", "oração", "bíblia", "versículo do dia", "como você se sente hoje"]
     r = []
     for x in t + re.findall(r"#(\w+)", textos["youtube"]["descricao"]):
         if x.lower() not in [y.lower() for y in r]: r.append(x)
@@ -104,6 +104,7 @@ def publicar(p, dr, bases):
         def f():
             r = d.r("teste_blog" if teste else "blog"); chave = "teste_blog" if teste else "blog"; bq = quando(p["data"], h.get("blog", "06:10")).isoformat()
             if r.get("estado") in ("programado", "publicado", "teste"): return
+            if not tx["blog"]: d.anotar(chave, estado="sem_texto"); return          # o vídeo não espera o blog
             b = Blogger(ac["blogger"], alvo["blog"], **bases.get("blogger", {})); vid = d.r("teste_youtube" if teste else "youtube").get("id")
             if not vid: raise Recusa("Blogger", "espera", "o post precisa do código do vídeo completo, que ainda não subiu")
             html = re.sub(r"<!-- VIDEO_ID_DIA_\d+[^>]*-->\s*", "", tx["blog"]["html"]); html = re.sub(r"VIDEO_ID_DIA_\d+", vid, html)
@@ -124,9 +125,13 @@ def publicar(p, dr, bases):
                 s = ig.situacao(r["recipiente"])
                 if s == "PUBLISHED": d.anotar("instagram", estado="publicado", aviso="confirmado na segunda consulta"); return
                 if s != "FINISHED": d.anotar("instagram", estado="conferir", problema="o envio anterior ficou sem resposta"); raise Recusa("Instagram", "dúvida", "confira no aplicativo antes de repetir")
-            leg = tx["instagram"]["legenda"]
-            if p.get("hashtags") == "curtas" and tx["instagram"].get("hashtags_curtas"): leg = re.sub(r"(\n#[^\n]+)$", "\n" + tx["instagram"]["hashtags_curtas"], leg)
-            with Passagem(d.video("short"), **bases.get("passagem", {})) as url: c = ig.preparar(url, leg, 1500)
+            leg, cur = tx["instagram"]["legenda"], tx["instagram"].get("hashtags_curtas"); curta = re.sub(r"(\n#[^\n]+)$", "\n" + cur, leg) if cur else leg
+            if p.get("hashtags") == "curtas": leg = curta
+            with Passagem(d.video("short"), **bases.get("passagem", {})) as url:
+                try: c = ig.preparar(url, leg, 1500)
+                except Recusa as e:          # a rede vem baixando o limite de hashtags; nada foi publicado ainda
+                    if "hashtag" not in e.motivo.lower() or leg == curta: raise
+                    c = ig.preparar(url, curta, 1500); d.anotar("instagram", aviso="saiu com 5 hashtags, porque a rede recusou 30")
             d.anotar("instagram", estado="enviando", recipiente=c)
             try: m, link = ig.publicar(c)
             except Recusa as e:
@@ -170,7 +175,7 @@ def verificar(p, dr, bases):
                 else: erros.append(f"dia {n}, {rede}: não saiu na hora marcada"); d.anotar(rede, problema="não saiu na hora marcada")
             except (Recusa, KeyError) as e: erros.append(f"dia {n}, {rede}: {e}")
         fim = [x for x in d.reg["redes"].values() if x.get("estado") == "publicado"]
-        if p.get("limpar_depois_de") and not d.reg.get("limpo") and len(fim) >= 3 and all(x.get("estado") in ("publicado", "ok", "teste", "manual") for x in d.reg["redes"].values()) \
+        if p.get("limpar_depois_de") and not d.reg.get("limpo") and len(fim) >= 2 and all(x.get("estado") in ("publicado", "ok", "teste", "sem_texto") for x in d.reg["redes"].values()) \
                 and max(dt.datetime.fromisoformat(x["em"]) for x in fim) < agora() - dt.timedelta(days=int(p["limpar_depois_de"])):
             for a in d.arqs.values():
                 if re.fullmatch(rf"dia{d.n:03d}_(completo|short|leve)\.mp4", a["name"]): dr.lixeira(a["id"])

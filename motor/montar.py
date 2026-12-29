@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Montagem por cenas: vídeo completo 16:9 e Short 9:16, a partir do plano do dia.
 
-Uso: python3 montar.py plano.json completo|short parte K N | juntar N saida.mp4 | amostra t1,t2 saida.png
-Rode uma "amostra" antes das partes: ela extrai os quadros dos clipes uma vez só.
+Uso: python3 montar.py plano.json completo|short quadros | parte K N | juntar N saida.mp4 | amostra t1,t2 saida.png
+Rode "quadros" antes das partes: ela extrai as imagens dos clipes uma vez só.
 """
 import json, math, os, subprocess, sys
 import numpy as np
@@ -16,12 +16,13 @@ TMP = P["tmp"]
 
 
 def quadros(clipe):
-    """Extrai os quadros do clipe (já em câmera lenta) uma vez; devolve (pasta, quantidade)."""
+    """Pasta e quantidade de quadros do clipe (já em câmera lenta). Quem extrai é a ação "quadros", uma vez, antes das partes."""
     d = os.path.join(TMP, "q_" + clipe)
     if not os.path.isdir(d):
-        os.makedirs(d + "_x", exist_ok=True)
-        m.sh(["ffmpeg", "-v", "error", "-y", "-i", P["clipes"][clipe], "-r", str(FPS), "-q:v", "2", d + "_x/%04d.jpg"])
-        os.rename(d + "_x", d)
+        x = f"{d}.{os.getpid()}"
+        os.makedirs(x)
+        m.sh(["ffmpeg", "-v", "error", "-y", "-i", P["clipes"][clipe], "-r", str(FPS), "-q:v", "2", x + "/%04d.jpg"])
+        os.rename(x, d)
     return d, len(os.listdir(d))
 
 
@@ -243,6 +244,10 @@ def mixar(saida, mudo, voz, T, fim):
 def main():
     prep = preparar_completo if MODO == "completo" else preparar_short
     acao = sys.argv[3]
+    if acao == "quadros":
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(os.cpu_count()) as e: list(e.map(quadros, {c["clipe"] for c in P["cenas"] + P["cenas_short"]}))
+        return
     if acao == "amostra":
         W, H, T, q, voz, rel = prep()
         print(json.dumps(rel, ensure_ascii=False))

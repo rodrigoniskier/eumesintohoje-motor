@@ -3,7 +3,7 @@
 
 Lê o pedido lacrado do painel, baixa a gravação e as cenas do dia, sincroniza, monta, confere e devolve ao Drive o vídeo completo,
 o Short e resultado.json. Se faltar arquivo ou a gravação não bater com o roteiro, não monta: escreve o motivo em resultado.json."""
-import json, os, re, subprocess, sys, time, traceback, unicodedata, zipfile
+import hashlib, json, os, re, subprocess, sys, time, traceback, unicodedata, zipfile
 from concurrent.futures import ThreadPoolExecutor
 AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI)
 import cofre, conferir, lenta, plano as pl
@@ -49,12 +49,21 @@ def rodar(*a):
 
 
 def montar(pj, modo, partes, saida):
-    rodar(pj, modo, "amostra", "1", f"{W}/a.png")          # extrai os quadros dos clipes uma vez só
+    rodar(pj, modo, "quadros")
     with ThreadPoolExecutor(N) as e: list(e.map(lambda k: rodar(pj, modo, "parte", k, partes), range(partes)))
     rodar(pj, modo, "juntar", partes, saida)
 
 
-def fazer(p, dr, transcrever=None):
+def leve(v, saida, dur):
+    """Cópia do Short com menos de 3,6 MB: o limite do envio pelo Chrome, usado na sessão semanal do TikTok."""
+    kb = min(2500, int(3.45 * 8000 / dur) - 100); q = ["ffmpeg", "-v", "error", "-y", "-i", v, "-vf", "scale=720:1280", "-c:v", "libx264", "-preset", "slow", "-b:v", f"{kb}k", "-passlogfile", f"{W}/leve"]
+    subprocess.run([*q, "-pass", "1", "-an", "-f", "null", "-"], check=True); subprocess.run([*q, "-pass", "2", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", saida], check=True)
+
+
+VERSAO = 1          # suba quando a montagem mudar de aparência
+
+
+def fazer(p, dr, transcrever=None, anterior=None):
     dia = int(p["dia"]); pasta = p["pastas"]; res = {"versao": 1, "dia": dia, "pedido": p["id"], "feito_em": int(time.time())}
     for d in ("lentos", "tmp"): os.makedirs(f"{W}/{d}", exist_ok=True)
     # pacote do dia: o zip mais novo que tiver o dia
@@ -71,6 +80,11 @@ def fazer(p, dr, transcrever=None):
     falta = (["narração"] if not voz_a else []) + (["música"] if not mus_a else []) + [n for n, a in achados.items() if not a]
     if falta: return {**res, "estado": "falta", "faltam": falta}
     res["origem"] = {"voz": [voz_a["id"], voz_a["md5Checksum"]], "cenas": {n: [a["id"], a["md5Checksum"]] for n, a in achados.items()}}
+    res["assinatura"] = hashlib.sha256(json.dumps([VERSAO, lenta.VERSAO, res["origem"], mus_a["md5Checksum"], {k: v for k, v in pac.items() if k != "textos"}], sort_keys=True).encode()).hexdigest()
+    if anterior and anterior.get("estado") == "pronto" and anterior.get("assinatura") == res["assinatura"] and not p.get("refazer"):
+        # só os textos mudaram: aproveita o vídeo
+        cap = anterior["textos"]["youtube"].get("capitulos_prontos", ""); res["textos"]["youtube"]["capitulos_prontos"] = cap
+        diz("vídeo igual ao já montado; atualizo só os textos"); return {**anterior, "textos": res["textos"], "pedido": p["id"], "feito_em": res["feito_em"]}
     voz = dr.baixar(voz_a, f"{W}/voz" + os.path.splitext(voz_a["name"])[1]); mus = dr.baixar(mus_a, f"{W}/musica" + os.path.splitext(mus_a["name"])[1])
 
     diz("transcrevendo a gravação")
@@ -104,6 +118,7 @@ def fazer(p, dr, transcrever=None):
     res["arquivos"] = {}
     for modo in ("completo", "short"):
         j = dr.gravar(pd, f"dia{dia:03d}_{modo}.mp4", f"{W}/{modo}.mp4", tipo="video/mp4"); res["arquivos"][modo] = {"id": j["id"], "md5": j["md5Checksum"]}
+    leve(f"{W}/short.mp4", f"{W}/leve.mp4", med["short"]["duracao"]); dr.gravar(pd, f"dia{dia:03d}_leve.mp4", f"{W}/leve.mp4", tipo="video/mp4")
     return {**res, "estado": "pronto"}
 
 
@@ -112,7 +127,7 @@ def main():
     reg, _ = dr.ler_json(pd, "registro.json")
     if reg and any(r.get("estado") in ("enviando", "programado", "publicado") for r in reg.get("redes", {}).values()):
         diz("este dia já tem publicação registrada; não monto de novo"); return
-    try: res = fazer(p, dr)
+    try: res = fazer(p, dr, anterior=dr.ler_json(pd, "resultado.json")[0])
     except Exception as e:
         res = {"versao": 1, "dia": int(p["dia"]), "pedido": p["id"], "feito_em": int(time.time()), "estado": "falha", "problemas": [f"{type(e).__name__}: {str(e)[:300]}"]}
         if not os.environ.get("GITHUB_ACTIONS"): traceback.print_exc()
